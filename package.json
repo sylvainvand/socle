@@ -1,0 +1,29 @@
+{
+  "name": "socle",
+  "version": "0.1.0",
+  "description": "Measured shadcn/ui components, and an audit that reads your code to tell what is measured and what is not.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "socle": "bin/socle.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "registry",
+    "registry.json"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "registry": "node bin/registry.mjs",
+    "test": "node test/smoke.mjs",
+    "check": "tsc --noEmit && node bin/registry.mjs --check && node test/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "typescript": "5.6.3"
+  }
+}

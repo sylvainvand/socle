@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-navigation-menu",
+  "type": "registry:component",
+  "title": "NavigationMenu (measured)",
+  "description": "shadcn/ui NavigationMenu; NavigationMenuLink plus navTarget and location: nav_link_clicked. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/navigation-menu.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/navigation-menu.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui NavigationMenu: same API. NavigationMenuLink takes `navTarget` and `location` and then\n// sends nav_link_clicked (key `target` = navTarget; the prop is renamed so it does not clash with the HTML target attribute).\nimport * as React from 'react';\n\nimport { NavigationMenuLink as UiNavigationMenuLink } from '@/components/ui/navigation-menu';\nimport { trackAttrs } from '@/lib/socle/analytics';\n\nexport * from '@/components/ui/navigation-menu';\n\ntype Measure =\n  | {\n      /** Code of the destination page: pricing, blog, legal_terms. */\n      navTarget: string;\n      /** nav, menu or footer. */\n      location: string;\n    }\n  | { navTarget?: undefined; location?: undefined };\n\nexport function NavigationMenuLink({ navTarget, location, ...props }: React.ComponentProps<typeof UiNavigationMenuLink> & Measure) {\n  const measure = navTarget ? { 'data-track': 'nav_link_clicked', ...trackAttrs({ target: navTarget, location }) } : {};\n  return <UiNavigationMenuLink {...props} {...measure} />;\n}\n"
+    }
+  ]
+}

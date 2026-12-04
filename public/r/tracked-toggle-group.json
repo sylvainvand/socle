@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-toggle-group",
+  "type": "registry:component",
+  "title": "ToggleGroup (measured)",
+  "description": "shadcn/ui ToggleGroup plus group: option_selected for each newly pressed item. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-choice"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/toggle-group.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/toggle-group.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui ToggleGroup: same API, plus `group` (and `source`). Each newly pressed item sends\n// option_selected; releasing one sends nothing. Works for type=\"single\" and type=\"multiple\".\nimport * as React from 'react';\n\nimport { ToggleGroup as UiToggleGroup } from '@/components/ui/toggle-group';\nimport { type ChoiceMeasure, sendChoice } from '@/components/socle/choice';\n\nexport * from '@/components/ui/toggle-group';\n\ntype Value = string | string[] | undefined;\nconst asList = (v: Value): string[] => (Array.isArray(v) ? v : v ? [v] : []);\n\nexport function ToggleGroup(allProps: React.ComponentProps<typeof UiToggleGroup> & ChoiceMeasure) {\n  const { group, source, ...props } = allProps;\n  const own = props as { value?: Value; defaultValue?: Value; onValueChange?: (v: string & string[]) => void };\n  const previous = React.useRef<string[]>(asList(own.value ?? own.defaultValue));\n  const onValueChange = (value: string & string[]) => {\n    const now = asList(value);\n    sendChoice(group, source, now.filter((v) => !previous.current.includes(v)));\n    previous.current = now;\n    own.onValueChange?.(value);\n  };\n  return <UiToggleGroup {...props} onValueChange={onValueChange} />;\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-choice",
+  "type": "registry:lib",
+  "title": "Choice helper",
+  "description": "option_selected for the tracked choice components.",
+  "registryDependencies": [
+    "@socle/socle-runtime"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/choice.ts",
+      "type": "registry:lib",
+      "target": "@components/socle/choice.ts",
+      "content": "// Shared by the Socle overlays on choice components (Tabs, Select, RadioGroup, ToggleGroup, Switch).\nimport { track } from '@/lib/socle/analytics';\n\nexport type ChoiceMeasure = {\n  /** Code of the choice, snake_case: plan_period, use_case, language. Without it, nothing is sent. */\n  group?: string;\n  /** What triggered the choice when it matters: pricing_page, onboarding. */\n  source?: string;\n};\n\n/** option_selected for each newly selected option. */\nexport function sendChoice(group: string | undefined, source: string | undefined, options: string[]): void {\n  if (!group) return;\n  for (const option of options) if (option) track('option_selected', { group, option, source });\n}\n"
+    }
+  ]
+}

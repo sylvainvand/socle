@@ -1,0 +1,6 @@
+{
+  "style": "new-york",
+  "tailwind": { "css": "src/app/globals.css", "cssVariables": true },
+  "aliases": { "components": "@/components", "ui": "@/components/ui", "lib": "@/lib" },
+  "registries": { "@socle": "https://raw.githubusercontent.com/sylvainvand/socle/main/public/r/{name}.json" }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-radio-group",
+  "type": "registry:component",
+  "title": "RadioGroup (measured)",
+  "description": "shadcn/ui RadioGroup plus group: option_selected on pick. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-choice"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/radio-group.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/radio-group.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui RadioGroup: same API, plus `group` (and `source`). Picking an option sends option_selected.\nimport * as React from 'react';\n\nimport { RadioGroup as UiRadioGroup } from '@/components/ui/radio-group';\nimport { type ChoiceMeasure, sendChoice } from '@/components/socle/choice';\n\nexport * from '@/components/ui/radio-group';\n\nexport function RadioGroup({ group, source, onValueChange, ...props }: React.ComponentProps<typeof UiRadioGroup> & ChoiceMeasure) {\n  return (\n    <UiRadioGroup\n      {...props}\n      onValueChange={(value: string) => {\n        sendChoice(group, source, [value]);\n        onValueChange?.(value);\n      }}\n    />\n  );\n}\n"
+    }
+  ]
+}

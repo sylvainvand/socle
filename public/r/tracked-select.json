@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-select",
+  "type": "registry:component",
+  "title": "Select (measured)",
+  "description": "shadcn/ui Select plus group: option_selected on pick. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-choice"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/select.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/select.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Select: same API, plus `group` (and `source`). Picking a value sends option_selected.\nimport * as React from 'react';\n\nimport { Select as UiSelect } from '@/components/ui/select';\nimport { type ChoiceMeasure, sendChoice } from '@/components/socle/choice';\n\nexport * from '@/components/ui/select';\n\nexport function Select({ group, source, onValueChange, ...props }: React.ComponentProps<typeof UiSelect> & ChoiceMeasure) {\n  return (\n    <UiSelect\n      {...props}\n      onValueChange={(value: string) => {\n        sendChoice(group, source, [value]);\n        onValueChange?.(value);\n      }}\n    />\n  );\n}\n"
+    }
+  ]
+}

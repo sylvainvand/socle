@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-switch",
+  "type": "registry:component",
+  "title": "Switch (measured)",
+  "description": "shadcn/ui Switch plus group: option_selected with on or off. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-choice"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/switch.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/switch.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Switch: same API, plus `group` (and `source`). Toggling sends option_selected\n// with option \"on\" or \"off\".\nimport * as React from 'react';\n\nimport { Switch as UiSwitch } from '@/components/ui/switch';\nimport { type ChoiceMeasure, sendChoice } from '@/components/socle/choice';\n\nexport function Switch({ group, source, onCheckedChange, ...props }: React.ComponentProps<typeof UiSwitch> & ChoiceMeasure) {\n  return (\n    <UiSwitch\n      {...props}\n      onCheckedChange={(checked: boolean) => {\n        sendChoice(group, source, [checked ? 'on' : 'off']);\n        onCheckedChange?.(checked);\n      }}\n    />\n  );\n}\n"
+    }
+  ]
+}

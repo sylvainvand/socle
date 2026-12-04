@@ -1,0 +1,185 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "socle",
+  "homepage": "https://github.com/sylvainvand/socle",
+  "items": [
+    {
+      "name": "socle-runtime",
+      "type": "registry:lib",
+      "title": "Socle measure runtime",
+      "description": "Tool-agnostic runtime: declared clicks and views (data-track), sections, scroll, closed catalogue. Pass a capture function for PostHog, Segment, GA4…",
+      "files": [
+        {
+          "path": "src/analytics.ts",
+          "type": "registry:lib",
+          "target": "@lib/socle/analytics.ts"
+        }
+      ]
+    },
+    {
+      "name": "tracked-provider",
+      "type": "registry:component",
+      "title": "SocleAnalytics",
+      "description": "Starts the measure once for the whole app. Put it in the root layout.",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/analytics-provider.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/analytics-provider.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-choice",
+      "type": "registry:lib",
+      "title": "Choice helper",
+      "description": "option_selected for the tracked choice components.",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/choice.ts",
+          "type": "registry:lib",
+          "target": "@components/socle/choice.ts"
+        }
+      ]
+    },
+    {
+      "name": "tracked-button",
+      "type": "registry:component",
+      "title": "Button (measured)",
+      "description": "shadcn/ui Button plus cta and location: cta_clicked and cta_viewed. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/button.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-tabs",
+      "type": "registry:component",
+      "title": "Tabs (measured)",
+      "description": "shadcn/ui Tabs plus group: option_selected on tab change. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-choice"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/tabs.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/tabs.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-select",
+      "type": "registry:component",
+      "title": "Select (measured)",
+      "description": "shadcn/ui Select plus group: option_selected on pick. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-choice"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/select.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/select.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-radio-group",
+      "type": "registry:component",
+      "title": "RadioGroup (measured)",
+      "description": "shadcn/ui RadioGroup plus group: option_selected on pick. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-choice"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/radio-group.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/radio-group.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-toggle-group",
+      "type": "registry:component",
+      "title": "ToggleGroup (measured)",
+      "description": "shadcn/ui ToggleGroup plus group: option_selected for each newly pressed item. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-choice"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/toggle-group.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/toggle-group.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-switch",
+      "type": "registry:component",
+      "title": "Switch (measured)",
+      "description": "shadcn/ui Switch plus group: option_selected with on or off. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-choice"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/switch.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/switch.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-accordion",
+      "type": "registry:component",
+      "title": "Accordion (measured)",
+      "description": "shadcn/ui Accordion plus location: faq_opened when an item opens. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/accordion.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/accordion.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-navigation-menu",
+      "type": "registry:component",
+      "title": "NavigationMenu (measured)",
+      "description": "shadcn/ui NavigationMenu; NavigationMenuLink plus navTarget and location: nav_link_clicked. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/navigation-menu.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/navigation-menu.tsx"
+        }
+      ]
+    }
+  ]
+}

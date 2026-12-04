@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-button",
+  "type": "registry:component",
+  "title": "Button (measured)",
+  "description": "shadcn/ui Button plus cta and location: cta_clicked and cta_viewed. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/button.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/button.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Button: same API, plus the measure. A button that pushes to sign-up, purchase or trial\n// gets `cta` and `location`; it then sends cta_clicked on click and cta_viewed when seen, with the same keys.\n// Requires <SocleAnalytics /> once in the app (components/socle/analytics-provider).\nimport * as React from 'react';\n\nimport { Button as UiButton } from '@/components/ui/button';\nimport { trackAttrs } from '@/lib/socle/analytics';\n\nexport { buttonVariants } from '@/components/ui/button';\n\ntype Measure =\n  | {\n      /** Action code, snake_case: sign_up, start_trial, pricing. Sent in cta_clicked and cta_viewed. */\n      cta: string;\n      /** Where the button sits, from the site's closed list: hero, nav, pricing_plan, final_cta. */\n      location: string;\n      /** Also send cta_viewed when the button is seen (default true). */\n      trackView?: boolean;\n    }\n  | { cta?: undefined; location?: undefined; trackView?: undefined };\n\nexport type ButtonProps = React.ComponentProps<typeof UiButton> & Measure;\n\nexport function Button({ cta, location, trackView = true, ...props }: ButtonProps) {\n  const measure = cta\n    ? { 'data-track': 'cta_clicked', ...(trackView ? { 'data-track-view': 'cta_viewed' } : {}), ...trackAttrs({ cta, location }) }\n    : {};\n  return <UiButton {...props} {...measure} />;\n}\n"
+    }
+  ]
+}

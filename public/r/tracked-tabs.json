@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-tabs",
+  "type": "registry:component",
+  "title": "Tabs (measured)",
+  "description": "shadcn/ui Tabs plus group: option_selected on tab change. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-choice"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/tabs.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/tabs.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Tabs: same API, plus `group` (and `source`). Switching tab sends option_selected.\nimport * as React from 'react';\n\nimport { Tabs as UiTabs } from '@/components/ui/tabs';\nimport { type ChoiceMeasure, sendChoice } from '@/components/socle/choice';\n\nexport * from '@/components/ui/tabs';\n\nexport function Tabs({ group, source, onValueChange, ...props }: React.ComponentProps<typeof UiTabs> & ChoiceMeasure) {\n  return (\n    <UiTabs\n      {...props}\n      onValueChange={(value: string) => {\n        sendChoice(group, source, [value]);\n        onValueChange?.(value);\n      }}\n    />\n  );\n}\n"
+    }
+  ]
+}

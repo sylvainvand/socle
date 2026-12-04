@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-accordion",
+  "type": "registry:component",
+  "title": "Accordion (measured)",
+  "description": "shadcn/ui Accordion plus location: faq_opened when an item opens. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/accordion.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/accordion.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Accordion: same API, plus `location`. Opening an item sends faq_opened with the item's\n// `value` as `question` (give items stable codes: value=\"cancel\", not the question text). Closing sends nothing.\nimport * as React from 'react';\n\nimport { Accordion as UiAccordion } from '@/components/ui/accordion';\nimport { track } from '@/lib/socle/analytics';\n\nexport * from '@/components/ui/accordion';\n\ntype Value = string | string[] | undefined;\nconst asList = (v: Value): string[] => (Array.isArray(v) ? v : v ? [v] : []);\n\nexport function Accordion(\n  allProps: React.ComponentProps<typeof UiAccordion> & {\n    /** Where the FAQ sits, from the site's closed list: home_faq, pricing_faq. Without it, nothing is sent. */\n    location?: string;\n  },\n) {\n  const { location, ...props } = allProps;\n  const own = props as { value?: Value; defaultValue?: Value; onValueChange?: (v: string & string[]) => void };\n  const previous = React.useRef<string[]>(asList(own.value ?? own.defaultValue));\n  const onValueChange = (value: string & string[]) => {\n    const now = asList(value);\n    if (location) for (const question of now.filter((v) => !previous.current.includes(v))) track('faq_opened', { question, location });\n    previous.current = now;\n    own.onValueChange?.(value);\n  };\n  return <UiAccordion {...props} onValueChange={onValueChange} />;\n}\n"
+    }
+  ]
+}
