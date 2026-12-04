@@ -47,6 +47,8 @@ Then switch imports from `@/components/ui/<name>` to `@/components/socle/<name>`
 <Button cta="start_trial" location="hero">           // cta_clicked, cta_viewed
 <Tabs group="plan_period" source="pricing">          // option_selected
 <Accordion location="pricing_faq">                    // faq_opened
+<Form {...form} name="signup" location="pricing">     // form_started, form_submitted, form_failed
+<Dialog dialog="upgrade" location="nav">              // dialog_opened
 <NavigationMenuLink navTarget="docs" location="nav">  // nav_link_clicked
 ```
 
@@ -58,6 +60,9 @@ Without those props, a component behaves exactly like the original and sends not
 | `tracked-navigation-menu` | NavigationMenuLink | `navTarget`, `location` | `nav_link_clicked` |
 | `tracked-tabs`, `tracked-select`, `tracked-radio-group`, `tracked-toggle-group`, `tracked-switch` | Tabs, Select, RadioGroup, ToggleGroup, Switch | `group`, `source` | `option_selected` |
 | `tracked-accordion` | Accordion | `location` | `faq_opened` |
+| `tracked-form` | Form (react-hook-form) | `name`, `location` | `form_started`, `form_submitted`, `form_failed` |
+| `tracked-input` | Input, for forms without the measured Form | `trackForm`, `location` | `form_started` |
+| `tracked-dialog` | Dialog | `dialog`, `location` | `dialog_opened` |
 
 Events, keys and naming rules: [docs/events.md](docs/events.md). Component details: [registry/shadcn/README.md](registry/shadcn/README.md).
 
@@ -102,7 +107,7 @@ node bin/socle.mjs audit --site example
 
 ## Status
 
-v0. The overlay covers Button, NavigationMenu, Tabs, Select, RadioGroup, ToggleGroup, Switch and Accordion. Forms and Dialog come next. Tested with shadcn/ui new-york-v4 and the older forwardRef style, and installed with the shadcn CLI on a production codebase.
+v0. The overlay covers Button, NavigationMenu, Tabs, Select, RadioGroup, ToggleGroup, Switch, Accordion, Form, Input and Dialog. Sheet, DropdownMenu and Command come next. Tested with shadcn/ui new-york-v4 and the older forwardRef style, and installed with the shadcn CLI on a production codebase.
 
 ## Develop
 

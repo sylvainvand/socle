@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-form-measure",
+  "type": "registry:lib",
+  "title": "Form measure helper",
+  "description": "form_started, form_submitted and form_failed for the tracked Form and Input, and for any other form (server action, fetch).",
+  "registryDependencies": [
+    "@socle/socle-runtime"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/form-measure.ts",
+      "type": "registry:lib",
+      "target": "@components/socle/form-measure.ts",
+      "content": "// Shared by the Socle overlays on Form and Input, and usable from any form (server action, plain fetch):\n// form_started once per form until it is submitted, form_submitted once the server accepted, form_failed with a reason.\n// Only codes are sent: the form, where it sits, why it failed, which fields. Never what was typed.\nimport { track } from '@/lib/socle/analytics';\n\nexport type FormFailure = 'invalid' | 'refused';\n\nconst started = new Set<string>();\nconst keyOf = (form: string, location?: string) => form + '\\u0000' + (location ?? '');\n\n/** First change in the form. Sent once until the form is submitted. */\nexport function formStarted(form: string, location?: string): void {\n  const key = keyOf(form, location);\n  if (started.has(key)) return;\n  started.add(key);\n  track('form_started', { form, location });\n}\n\n/** The server accepted the form. Call it after the response, never on click. */\nexport function formSubmitted(form: string, location?: string): void {\n  started.delete(keyOf(form, location));\n  track('form_submitted', { form, location });\n}\n\n/** invalid: field errors (their names go in `fields`); refused: the server said no. */\nexport function formFailed(form: string, location: string | undefined, reason: FormFailure, fields: string[] = []): void {\n  track('form_failed', { form, location, reason, fields: fields.length ? [...fields].sort().join(',') : undefined });\n}\n"
+    }
+  ]
+}

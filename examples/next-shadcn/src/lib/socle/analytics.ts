@@ -35,6 +35,9 @@ export const CATALOG: Record<string, EventSpec> = {
   option_selected: { trigger: 'code', keys: { group: 'string', option: 'string', source: 'string' } },
   faq_opened: { trigger: 'code', keys: { question: 'string', location: 'string' } },
   form_submitted: { trigger: 'code', keys: { form: 'string', location: 'string' } },
+  form_started: { trigger: 'code', keys: { form: 'string', location: 'string' } },
+  form_failed: { trigger: 'code', keys: { form: 'string', location: 'string', reason: 'string', fields: 'string' } },
+  dialog_opened: { trigger: 'code', keys: { dialog: 'string', location: 'string' } },
 };
 
 type Pending = [string, Record<string, unknown>, { transport?: 'sendBeacon' } | undefined];

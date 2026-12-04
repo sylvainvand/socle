@@ -124,7 +124,7 @@ function jsxTags(text) {
     }
     if (i - start > 4000) continue;
     const raw = text.slice(start, i + 1);
-    tags.push({ name: m[1], raw, line: lineOf(text, start), attrs: parseAttrs(raw.slice(m[1].length + 1, -1)) });
+    tags.push({ name: m[1], raw, index: start, line: lineOf(text, start), attrs: parseAttrs(raw.slice(m[1].length + 1, -1)) });
   }
   return tags;
 }
@@ -188,6 +188,9 @@ const OVERLAY = {
   Button: (a) => (a.cta ? ['cta_clicked', ...(val(a.trackView) === 'false' || val(a.trackView) === '{false}' ? [] : ['cta_viewed'])].map((event) => ({ event, props: { cta: val(a.cta), location: val(a.location) } })) : []),
   NavigationMenuLink: (a) => (a.navTarget ? [{ event: 'nav_link_clicked', props: { target: val(a.navTarget), location: val(a.location) } }] : []),
   Accordion: (a) => (a.location ? [{ event: 'faq_opened', props: { location: val(a.location) } }] : []),
+  Form: (a) => (a.name ? ['form_started', 'form_submitted', 'form_failed'].map((event) => ({ event, props: { form: val(a.name), location: val(a.location) } })) : []),
+  Input: (a) => (a.trackForm ? [{ event: 'form_started', props: { form: val(a.trackForm), location: val(a.location) } }] : []),
+  Dialog: (a) => (a.dialog ? [{ event: 'dialog_opened', props: { dialog: val(a.dialog), location: val(a.location) } }] : []),
   Tabs: choice,
   Select: choice,
   RadioGroup: choice,
@@ -261,6 +264,17 @@ function analyzeFile(src, file) {
   const untracked = [];
   const trackedEls = [];
   const styling = { token: 0, offTheme: 0, findings: [] };
+  // Ranges covered by a measured overlay component: a <form> inside a measured Form is measured by it (start, success,
+  // failure); a button inside the DialogTrigger of a measured Dialog is measured by dialog_opened.
+  const rangeOf = (t) => {
+    const close = t.raw.endsWith('/>') ? -1 : text.indexOf('</' + t.name + '>', t.index);
+    return [t.index, close < 0 ? t.index + t.raw.length : close];
+  };
+  const isOverlay = (t, name) => overlayNames.has(t.name) && (originalOf.get(t.name) ?? t.name) === name;
+  const inside = (ranges, t) => ranges.some(([from, to]) => t.index > from && t.index < to);
+  const formRanges = tags.filter((t) => isOverlay(t, 'Form') && t.attrs.name).map(rangeOf);
+  const dialogRanges = tags.filter((t) => isOverlay(t, 'Dialog') && t.attrs.dialog).map(rangeOf);
+  const triggerRanges = tags.filter((t) => isOverlay(t, 'DialogTrigger') && inside(dialogRanges, t)).map(rangeOf);
 
   for (const t of tags) {
     const a = t.attrs;
@@ -288,7 +302,7 @@ function analyzeFile(src, file) {
     if (isInteractive) {
       interactive++;
       const overlayMeasured = overlayNames.has(t.name) && (a.cta || a.navTarget);
-      if (dt || overlayMeasured || (a['...'] && /track/i.test(a['...'])) || handlerTracks(text, a)) {
+      if (dt || overlayMeasured || (t.name === 'form' && inside(formRanges, t)) || inside(triggerRanges, t) || (a['...'] && /track/i.test(a['...'])) || handlerTracks(text, a)) {
         tracked++;
         trackedEls.push({ tag: t.name, line: t.line });
       } else untracked.push({ tag: t.name, line: t.line, href: val(a.href) });

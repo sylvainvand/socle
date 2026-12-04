@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-form",
+  "type": "registry:component",
+  "title": "Form (measured)",
+  "description": "shadcn/ui Form (react-hook-form 7.55+) plus name and location: form_started on first change, form_submitted when the submit succeeds, form_failed with reason and field names. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-form-measure"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/form.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/form.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Form (react-hook-form): same API, plus `name` and `location`. The form then sends\n// form_started on the first change, form_submitted when a submit ends without any error, and form_failed otherwise:\n// reason `invalid` with the names of the fields in error, or `refused` when the submit handler throws or sets a root\n// error. So when the server says no, throw or call form.setError('root.server', …). A reset() inside the submit\n// handler counts as accepted. Needs react-hook-form 7.55+ (form.subscribe).\nimport * as React from 'react';\nimport type { FieldValues, FormProviderProps } from 'react-hook-form';\n\nimport { Form as UiForm } from '@/components/ui/form';\n\nimport { formFailed, formStarted, formSubmitted } from '@/components/socle/form-measure';\n\nexport * from '@/components/ui/form';\n\ntype Measure =\n  | {\n      /** Code of the form, snake_case: signup, contact, newsletter. Sent as `form`. */\n      name: string;\n      /** Where the form sits: pricing_page, footer, onboarding. */\n      location: string;\n    }\n  | { name?: undefined; location?: undefined };\n\nexport function Form<TFieldValues extends FieldValues = FieldValues, TContext = any, TTransformedValues = TFieldValues>({\n  name,\n  location,\n  ...props\n}: FormProviderProps<TFieldValues, TContext, TTransformedValues> & Measure) {\n  const { subscribe } = props;\n  React.useEffect(() => {\n    if (!name) return;\n    let submitting = false;\n    let countBefore = 0;\n    // isSubmitting is not in the ReadFormState type, but subscribe filters on it at runtime: it marks the start of a submit.\n    const watched = { values: true, isSubmitting: true, submitCount: true, isSubmitSuccessful: true, errors: true };\n    return subscribe({\n      formState: watched as Parameters<typeof subscribe>[0]['formState'],\n      callback: (state) => {\n        if ((state as { type?: string }).type === 'change') formStarted(name, location);\n        const count = state.submitCount ?? 0;\n        if (state.isSubmitting) {\n          if (!submitting) countBefore = count;\n          submitting = true;\n          return;\n        }\n        if (!submitting) return;\n        const fields = Object.keys(state.errors ?? {}).filter((k) => k !== 'root');\n        if (count > countBefore) {\n          // End of handleSubmit: validation, then the handler.\n          submitting = false;\n          if (state.isSubmitSuccessful) formSubmitted(name, location);\n          else formFailed(name, location, fields.length ? 'invalid' : 'refused', fields);\n        } else if (!fields.length) {\n          // reset() called by the handler before it returned (submitCount back to 0, or kept): the submit went through.\n          submitting = false;\n          formSubmitted(name, location);\n        }\n      },\n    });\n  }, [subscribe, name, location]);\n  return <UiForm {...props} />;\n}\n"
+    }
+  ]
+}

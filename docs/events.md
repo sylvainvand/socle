@@ -15,7 +15,10 @@ The runtime (`lib/socle/analytics.ts`) only sends events from a closed catalogue
 | `scroll_depth_reached` | The page is scrolled to 25, 50, 75 and 100 %, once each per page. | `percent` | the runtime (`scrollDepth={false}` to turn off) |
 | `promotion_viewed` | Half of a promotional block is visible for 1 s, once per page. | `promotion_id`, `creative`, `location`, `position`, `destination`, `destination_type` | `data-track-view` |
 | `promotion_clicked` | The promotional block's button is clicked. | same as above | `data-track` |
-| `form_submitted` | The server accepted the form. Never on click. | `form`, `location` | `track()` from code, after the response |
+| `form_started` | First change in a form, once until it is submitted. | `form`, `location` | `Form` with `name`, `Input` with `trackForm` |
+| `form_submitted` | The server accepted the form. Never on click. | `form`, `location` | `Form` with `name`, or `formSubmitted()` after the response |
+| `form_failed` | A submit did not go through: field errors (`invalid`) or the server said no (`refused`). | `form`, `location`, `reason`, `fields` | `Form` with `name`, or `formFailed()` |
+| `dialog_opened` | A dialog opens, by its trigger or by code. Closing sends nothing. | `dialog`, `location` | `Dialog` with `dialog` |
 
 ## Keys
 
@@ -30,7 +33,10 @@ The runtime (`lib/socle/analytics.ts`) only sends events from a closed catalogue
 | `question` | Stable code of the FAQ item (the Accordion item `value`), never its text. |
 | `section` | Id of the page section. |
 | `percent` | Scroll step reached: 25, 50, 75 or 100. |
-| `form` | Code of the form: `contact`, `newsletter`. |
+| `form` | Code of the form: `contact`, `newsletter`, `signup`. |
+| `reason` | Why a submit failed: `invalid` (field errors) or `refused` (the server said no). |
+| `fields` | Names of the fields in error, sorted, comma-separated: `email,password`. Names only, never values or messages. |
+| `dialog` | Code of the dialog: `upgrade`, `book_demo`, `exit_offer`. |
 
 ## Naming rules
 

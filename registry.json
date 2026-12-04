@@ -180,6 +180,72 @@
           "target": "@components/socle/navigation-menu.tsx"
         }
       ]
+    },
+    {
+      "name": "tracked-form-measure",
+      "type": "registry:lib",
+      "title": "Form measure helper",
+      "description": "form_started, form_submitted and form_failed for the tracked Form and Input, and for any other form (server action, fetch).",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/form-measure.ts",
+          "type": "registry:lib",
+          "target": "@components/socle/form-measure.ts"
+        }
+      ]
+    },
+    {
+      "name": "tracked-form",
+      "type": "registry:component",
+      "title": "Form (measured)",
+      "description": "shadcn/ui Form (react-hook-form 7.55+) plus name and location: form_started on first change, form_submitted when the submit succeeds, form_failed with reason and field names. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-form-measure"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/form.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/form.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-input",
+      "type": "registry:component",
+      "title": "Input (measured)",
+      "description": "shadcn/ui Input plus trackForm and location, for forms without the measured Form: form_started on first change. Typing is never sent. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime",
+        "@socle/tracked-form-measure"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/input.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/input.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tracked-dialog",
+      "type": "registry:component",
+      "title": "Dialog (measured)",
+      "description": "shadcn/ui Dialog plus dialog and location: dialog_opened when it opens, by trigger or by code. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+      "registryDependencies": [
+        "@socle/socle-runtime"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/dialog.tsx",
+          "type": "registry:component",
+          "target": "@components/socle/dialog.tsx"
+        }
+      ]
     }
   ]
 }

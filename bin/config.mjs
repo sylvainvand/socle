@@ -33,7 +33,7 @@ const CODE_HINTS = {
 };
 
 // shadcn/ui components the Socle overlay can measure (registry/shadcn).
-export const SHADCN_OVERLAY = ['button', 'tabs', 'select', 'radio-group', 'toggle-group', 'switch', 'accordion', 'navigation-menu'];
+export const SHADCN_OVERLAY = ['button', 'tabs', 'select', 'radio-group', 'toggle-group', 'switch', 'accordion', 'navigation-menu', 'form', 'input', 'dialog'];
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'out', '.next', '.git', '.turbo', '.vercel', '.netlify']);
 

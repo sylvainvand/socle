@@ -10,8 +10,25 @@ Measured versions of the shadcn/ui components a site already has. Each one wraps
 | `ToggleGroup` | `group`, `source` | `option_selected` | an item is pressed (not released) |
 | `Switch` | `group`, `source` | `option_selected` (`on` / `off`) | toggled |
 | `Accordion` | `location` | `faq_opened` (`question` = item `value`) | an item opens (not closes) |
+| `Form` | `name`, `location` | `form_started`, `form_submitted`, `form_failed` | first change; submit without errors; submit with field errors (`invalid`) or refused (`refused`) |
+| `Input` | `trackForm`, `location` | `form_started` | first change, for a form without the measured `Form` |
+| `Dialog` | `dialog`, `location` | `dialog_opened` | opens, by trigger or by code (not on close) |
 
-The site's own handlers (`onClick`, `onValueChange`, `onCheckedChange`) still run. TypeScript refuses a `cta` without its `location`.
+The site's own handlers (`onClick`, `onValueChange`, `onCheckedChange`, `onChange`, `onOpenChange`) still run. TypeScript refuses a `cta` without its `location`, and the same for every pair.
+
+### Forms
+
+The measured `Form` reads react-hook-form's state (7.55+, `form.subscribe`), so the site's `onSubmit` stays as it is. A submit counts as accepted when it ends without any error. When the server says no, the handler must say it too: throw, or `form.setError('root.server', …)`, and the form sends `form_failed` with `reason: "refused"`. Validation errors send `reason: "invalid"` and the names of the fields in error (`fields: "email,password"`), never their values. A `reset()` inside the handler counts as accepted.
+
+A form without react-hook-form (a server action, a plain `fetch`) uses the measured `Input` with `trackForm` for the start, then the helpers once the server answered:
+
+```tsx
+import { formFailed, formSubmitted } from '@/components/socle/form-measure';
+
+const res = await fetch('/api/newsletter', { method: 'POST', body });
+if (res.ok) formSubmitted('newsletter', 'footer');
+else formFailed('newsletter', 'footer', 'refused');
+```
 
 ## Install
 
@@ -48,8 +65,7 @@ import { SocleAnalytics } from '@/components/socle/analytics-provider';
 
 ## Not covered yet
 
-- Forms (`form_submitted` must be sent after the server accepts, not on submit).
-- Dialog, Sheet, DropdownMenu and Command: no event in the common catalogue yet.
+- Sheet, DropdownMenu and Command: no event in the common catalogue yet.
 
 ## Notes
 

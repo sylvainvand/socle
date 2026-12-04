@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-dialog",
+  "type": "registry:component",
+  "title": "Dialog (measured)",
+  "description": "shadcn/ui Dialog plus dialog and location: dialog_opened when it opens, by trigger or by code. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/dialog.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/dialog.tsx",
+      "content": "'use client';\n\n// Socle overlay on the shadcn/ui Dialog: same API, plus `dialog` and `location`. Opening sends dialog_opened, whether\n// by its trigger, by code through `open`, or from the start with `defaultOpen`. Closing sends nothing: what matters is\n// what the visitor does inside (a measured Button, a measured Form).\nimport * as React from 'react';\n\nimport { Dialog as UiDialog } from '@/components/ui/dialog';\nimport { track } from '@/lib/socle/analytics';\n\nexport * from '@/components/ui/dialog';\n\ntype Measure =\n  | {\n      /** Code of the dialog, snake_case: upgrade, book_demo, exit_offer. */\n      dialog: string;\n      /** Where it opens from: pricing_plan, nav, checkout. */\n      location: string;\n    }\n  | { dialog?: undefined; location?: undefined };\n\nexport function Dialog({ dialog, location, open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof UiDialog> & Measure) {\n  const [inner, setInner] = React.useState(Boolean(defaultOpen));\n  const isOpen = open ?? inner;\n  const wasOpen = React.useRef(false);\n  React.useEffect(() => {\n    if (isOpen && !wasOpen.current && dialog) track('dialog_opened', { dialog, location });\n    wasOpen.current = isOpen;\n  }, [isOpen, dialog, location]);\n  return (\n    <UiDialog\n      {...props}\n      open={open}\n      defaultOpen={defaultOpen}\n      onOpenChange={(next) => {\n        setInner(next);\n        onOpenChange?.(next);\n      }}\n    />\n  );\n}\n"
+    }
+  ]
+}

@@ -40,6 +40,8 @@ Shapes read: Next App Router (`next-app`), Next Pages Router (`next-pages`), Rea
    - an action pushing to sign-up, purchase or trial → the overlay `Button` (`components/socle/button`) with `cta` and `location`;
    - a navigation link, menu, footer → `NavigationMenuLink` with `navTarget`, or `data-track="nav_link_clicked"` with `data-track-target` and `data-track-location`;
    - a choice (tabs, plan period, filters) → the overlay `Tabs`, `Select`, `RadioGroup`, `ToggleGroup` or `Switch` with `group`;
+   - a form → the overlay `Form` with `name` and `location` (react-hook-form), or `Input` with `trackForm` plus `formSubmitted()` after the server answers;
+   - a button that opens a dialog → the overlay `Dialog` with `dialog` and `location`: its trigger then counts as measured;
    - an internal anchor, a table of contents, an author link → can stay unmeasured: say so, do not instrument by principle.
 3. **`conversions.json`**: each funnel step without a sent event (`status: "gap"`) and each warning (payment counted in the browser only, revenue without an amount, email as user id). These cost the most: fix them first, from the server.
 4. **`findings.offTheme`**: colours and sizes written outside the theme (`text-gray-500`, `bg-[#ff6600]`). A value repeated more than 10 times is a theme token that is missing: propose it in the theme (`@theme`) rather than replacing it by hand. An isolated value is replaced by the closest token.

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "tracked-input",
+  "type": "registry:component",
+  "title": "Input (measured)",
+  "description": "shadcn/ui Input plus trackForm and location, for forms without the measured Form: form_started on first change. Typing is never sent. Wraps the site's own components/ui file: install the shadcn original first if the site does not have it.",
+  "registryDependencies": [
+    "@socle/socle-runtime",
+    "@socle/tracked-form-measure"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/input.tsx",
+      "type": "registry:component",
+      "target": "@components/socle/input.tsx",
+      "content": "// Socle overlay on the shadcn/ui Input: same API, plus `trackForm` and `location`, for a form that does not use the\n// measured Form (a server action, a plain fetch). The first change sends form_started for that form; typing is never\n// sent. Inside a measured Form, leave them out: the Form already sends form_started. Then call formSubmitted() from\n// components/socle/form-measure once the server accepted.\nimport * as React from 'react';\n\nimport { Input as UiInput } from '@/components/ui/input';\n\nimport { formStarted } from '@/components/socle/form-measure';\n\ntype Measure =\n  | {\n      /** Code of the form this field belongs to, snake_case: newsletter, contact. */\n      trackForm: string;\n      /** Where the form sits: footer, pricing_page. */\n      location: string;\n    }\n  | { trackForm?: undefined; location?: undefined };\n\nexport type InputProps = React.ComponentProps<typeof UiInput> & Measure;\n\nexport function Input({ trackForm, location, onChange, ...props }: InputProps) {\n  return (\n    <UiInput\n      {...props}\n      onChange={(event) => {\n        if (trackForm) formStarted(trackForm, location);\n        onChange?.(event);\n      }}\n    />\n  );\n}\n"
+    }
+  ]
+}
