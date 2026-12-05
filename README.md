@@ -1,14 +1,16 @@
 # Socle
 
-Your site has shadcn/ui. Somewhere, a tracking plan lists `cta_clicked` on the hero button. Three redesigns later, the button is still there, the event is not, and nobody noticed.
+**When anything can be built, the hard part is knowing what to build, what to keep and what to delete.**
 
-Socle puts the measure inside the components. A shadcn `Button` becomes:
+An agent ships a new pricing page in an afternoon. Whether anyone uses it is still answered by a tracking plan in a spreadsheet, written once and never updated. Somewhere, it lists `cta_clicked` on the hero button. Three redesigns later, the button is still there, the event is not, and nobody noticed. The page stays because nobody can prove it does nothing.
+
+Socle puts the measure inside the components, so every page arrives measured the day it ships. A shadcn `Button` becomes:
 
 ```tsx
 <Button cta="start_trial" location="hero">Start free trial</Button>
 ```
 
-Same component, same API, same styling. It now sends `cta_clicked` on click and `cta_viewed` when seen, to the analytics tool you already use. The tracking plan is no longer a spreadsheet next to the code: it is read from the code.
+Same component, same API, same styling. It now sends `cta_clicked` on click and `cta_viewed` when seen, to the analytics tool you already use: PostHog, GA4, Segment, Amplitude, Mixpanel, Plausible, Umami. The tracking plan is no longer a spreadsheet next to the code: it is read from the code. Whether to keep a page or delete it is then a question your analytics answer.
 
 Two parts:
 
@@ -33,7 +35,7 @@ npx shadcn@latest add @socle/tracked-provider @socle/tracked-button @socle/track
 
 This adds `lib/socle/analytics.ts` and `components/socle/*`. It never touches your `components/ui` files: each measured component wraps your own.
 
-Start the measure once, in the root layout, with your tool's capture function:
+Start the measure once, in the root layout, with your tool's capture function (one line per tool: [Your analytics tool](#your-analytics-tool)):
 
 ```tsx
 import { SocleAnalytics } from '@/components/socle/analytics-provider';
@@ -66,7 +68,82 @@ Without those props, a component behaves exactly like the original and sends not
 
 Events, keys and naming rules: [docs/events.md](docs/events.md). Component details: [registry/shadcn/README.md](registry/shadcn/README.md).
 
-Works with any tool that takes an event name and properties: PostHog, Segment, Amplitude, Mixpanel, GA4 (`gtag('event', …)`), Plausible, Umami.
+## Your analytics tool
+
+Socle sends nothing by itself. The components decide what is measured and when; the runtime checks each event against the catalogue (an unknown name or a typo never leaves the page); then one function, `capture`, hands it to your tool. The overlay bundles no SDK and adds no dependency. Changing tools means changing that line, not the components.
+
+`capture` receives the event name, its properties (`{ cta: 'start_trial', location: 'hero' }`), and `{ transport: 'sendBeacon' }` when the click leaves the site, so the event survives the page unload where the tool supports it.
+
+**PostHog**
+
+```tsx
+<SocleAnalytics capture={(e, p, o) => posthog.capture(e, p, o)} />
+```
+
+Turn autocapture off (`autocapture: false` in `posthog.init`) if you want only the events you named, not every click.
+
+**Google Analytics 4 (gtag.js)**
+
+```tsx
+<SocleAnalytics capture={(e, p) => window.gtag('event', e, p)} />
+```
+
+Register `cta`, `location`, `group`, `form`… as custom dimensions in GA4, or they will not show in reports.
+
+**Google Tag Manager**
+
+```tsx
+<SocleAnalytics capture={(e, p) => window.dataLayer.push({ event: e, ...p })} />
+```
+
+In GTM, a Custom Event trigger on each event name, and Data Layer Variables for its keys.
+
+**Segment**
+
+```tsx
+<SocleAnalytics capture={(e, p) => analytics.track(e, p)} />
+```
+
+**Amplitude**
+
+```tsx
+import * as amplitude from '@amplitude/analytics-browser';
+
+<SocleAnalytics capture={(e, p) => amplitude.track(e, p)} />
+```
+
+**Mixpanel**
+
+```tsx
+<SocleAnalytics capture={(e, p, o) => mixpanel.track(e, p, o)} />
+```
+
+**Plausible**
+
+```tsx
+<SocleAnalytics capture={(e, p) => plausible(e, { props: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) })} />
+```
+
+Plausible takes string values only, hence the `String(v)`. Add each event as a goal in Plausible to see it in reports.
+
+**Umami**
+
+```tsx
+<SocleAnalytics capture={(e, p) => umami.track(e, p)} />
+```
+
+**Several tools at once**, during a migration for instance:
+
+```tsx
+<SocleAnalytics capture={(e, p, o) => { posthog.capture(e, p, o); window.gtag('event', e, p); }} />
+```
+
+Good to know:
+
+- Without `capture`, the runtime calls `window.posthog.capture` if it exists. Any other tool needs the line.
+- Events sent before `SocleAnalytics` starts are queued (up to 50) and handed to `capture` when it does.
+- Every event is also dispatched in the page as a `socle:track` DOM event: `window.addEventListener('socle:track', (e) => console.log(e.detail))` shows what leaves, whatever the tool.
+- The overlay measures the browser. A conversion that must be certain (a payment, a sign-up confirmed by the server) is sent from your server with your tool's server SDK: `posthog-node`, GA4 Measurement Protocol, Segment's Node library. Socle does not send it, but `socle conversions` checks that it is there and warns when a payment is counted in the browser only.
 
 ## Audit a repo
 
