@@ -64,6 +64,12 @@ Then, one line each: theme tokens that are missing, components the overlay does 
 - Install the overlay items the site needs (`init` prints the command), then switch imports from `components/ui/<name>` to `components/socle/<name>` only where something is measured.
 - After a fix is live, run the audit again.
 
+## Keep it measured afterwards
+
+- An element left unmeasured on purpose gets a comment with its reason, on the line before it: `{/* socle-ignore untracked-element: <reason> */}`. The audit and `check` then skip it.
+- `socle hook install`, at the root of the site's repo, makes Claude Code check every file it edits: a new button that sends nothing comes back to the agent right away.
+- In CI, `socle check --github` annotates the pull request; `--sarif` feeds GitHub code scanning.
+
 ## What the audit does not see
 
 - Dynamic values (`location={place}`): it sees the expression, not its possible values.
