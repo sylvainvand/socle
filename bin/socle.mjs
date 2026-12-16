@@ -5,13 +5,18 @@
 //   socle scan [<root>] --site <id> [--commit <ref>]         → socle/reports/<id>/pages.json  (tracking plan deduced per page)
 //   socle audit [<root>] --site <id> [--commit <ref>]        → socle/reports/<id>/audit.json  (unmeasured elements, off-theme values)
 //   socle conversions [<root>] --site <id> [--commit <ref>]  → socle/reports/<id>/conversions.json (where each conversion is sent)
+//   socle check [<file>…] [--json | --github | --sarif]       → findings with a rule id, file and line; exit 2 when there are some
+//   socle hook install [--shared]                             → Claude Code hook: each file the agent writes is checked
 //
 // Everything is written under ./socle in the current directory. --config <file> replaces --site. A root passed as argument
 // replaces the config's root (handy to read a copy of the repo at a given commit). Read-only: nothing is written in the site.
 // Shapes read: Next App Router, Next Pages Router, React SPA.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { join, dirname, relative, resolve, sep } from 'node:path';
-import { DEFAULT_ATTRIBUTES, DEFAULT_CALLS, STEPS, aliasesFor, detect, globFiles, loadConfig, withDefaults } from './config.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DEFAULT_ATTRIBUTES, DEFAULT_CALLS, STEPS, aliasesFor, detect, globFiles, loadConfig, statOrNull, withDefaults } from './config.mjs';
 
 const WORK = resolve(process.cwd(), 'socle');
 const args = process.argv.slice(2);
@@ -26,7 +31,8 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const p = join(dir, name);
-    const st = statSync(p);
+    const st = statOrNull(p);
+    if (!st) continue;
     if (st.isDirectory()) walk(p, out);
     else if (/\.(tsx|ts|jsx|js)$/.test(name) && !/\.(test|spec|stories)\./.test(name) && !name.endsWith('.d.ts')) out.push(p);
   }
@@ -63,7 +69,7 @@ function resolveImport(src, from, spec) {
   else return null;
   for (const ext of ['', '.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts']) {
     const p = base + ext;
-    if (existsSync(p) && statSync(p).isFile()) return p;
+    if (statOrNull(p)?.isFile()) return p;
   }
   return null;
 }
@@ -215,7 +221,7 @@ function cssFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) cssFiles(p, out);
+    if (statOrNull(p)?.isDirectory()) cssFiles(p, out);
     else if (name.endsWith('.css')) out.push(p);
   }
   return out;
@@ -248,10 +254,37 @@ function importedNames(text, pathRe, originalOf) {
   return names;
 }
 
+// Deliberate exceptions, written in the code next to what they waive:
+//   {/* socle-ignore untracked-element: in-page anchor */}   → its own line and the next one
+//   // socle-ignore-file off-theme-value: generated email template  → the whole file
+// Several rules: `socle-ignore untracked-element, off-theme-value`. The reason after `:` is for the reader.
+function ignoresOf(text) {
+  const list = [];
+  for (const m of text.matchAll(/socle-ignore(-file)?[ \t]+([a-z-]+(?:[ \t]*,[ \t]*[a-z-]+)*)/g)) {
+    const line = lineOf(text, m.index);
+    for (const rule of m[2].split(',').map((r) => r.trim())) list.push({ rule, line, file: Boolean(m[1]), used: false });
+  }
+  return {
+    list,
+    covers(rule, line) {
+      const hit = list.filter((i) => i.rule === rule && (i.file || i.line === line || i.line + 1 === line));
+      hit.forEach((i) => (i.used = true));
+      return hit.length > 0;
+    },
+  };
+}
+
+// Comments blanked out (same length, same lines), so a `<button>` in a comment is not read as an element.
+const blankComments = (text) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/^([ \t]*)\/\/.*$/gm, (c, indent) => indent + ' '.repeat(c.length - indent.length));
+
 function analyzeFile(src, file) {
   const text = read(file);
   const rel = relative(src, file);
-  const tags = jsxTags(text);
+  // A .ts file cannot hold JSX: a `<button>` there is HTML in a string (an email template), not an element of the page.
+  const tags = /\.(tsx|jsx|js)$/.test(file) ? jsxTags(blankComments(text)) : [];
+  const ignores = ignoresOf(text);
+  const ignored = [];
   // Local name → original name, for a renamed import (import { Button as UiButton }).
   const originalOf = new Map();
   const uiNames = importedNames(text, esc(UI_PATH), originalOf);
@@ -276,6 +309,10 @@ function analyzeFile(src, file) {
   const dialogRanges = tags.filter((t) => isOverlay(t, 'Dialog') && t.attrs.dialog).map(rangeOf);
   const triggerRanges = tags.filter((t) => isOverlay(t, 'DialogTrigger') && inside(dialogRanges, t)).map(rangeOf);
 
+  // A clickable element inside another one (<a><Button>…</Button></a>) is one click: only the outer one is counted, and
+  // it is measured when either of them is.
+  const clicks = [];
+
   for (const t of tags) {
     const a = t.attrs;
     // Declarative attribute: data-track by default, or the site tool's own (data-umami-event…), keys as `<attribute>-<key>`.
@@ -299,18 +336,36 @@ function analyzeFile(src, file) {
     if (uiNames.has(t.name)) uiUses[original] = (uiUses[original] ?? 0) + 1;
     const libraryEl = LIBRARY_INTERACTIVE.has(original) && (uiNames.has(t.name) || overlayNames.has(t.name));
     const isInteractive = (INTERACTIVE.has(t.name) || libraryEl) && !((t.name === 'button' || original === 'Button') && val(a.type) === 'submit');
-    if (isInteractive) {
-      interactive++;
-      const overlayMeasured = overlayNames.has(t.name) && (a.cta || a.navTarget);
-      if (dt || overlayMeasured || (t.name === 'form' && inside(formRanges, t)) || inside(triggerRanges, t) || (a['...'] && /track/i.test(a['...'])) || handlerTracks(text, a)) {
+    const measured = isInteractive && Boolean(dt || (overlayNames.has(t.name) && (a.cta || a.navTarget)) || (t.name === 'form' && inside(formRanges, t)) || inside(triggerRanges, t) || (a['...'] && /track/i.test(a['...'])) || handlerTracks(text, a));
+    const outer = isInteractive && t.name !== 'form' ? clicks.find((c) => t.index > c.range[0] && t.index < c.range[1]) : null;
+    if (outer) {
+      const i = untracked.indexOf(outer.rec);
+      if (measured && i >= 0) {
+        untracked.splice(i, 1);
+        tracked++;
+        trackedEls.push({ tag: outer.rec.tag, line: outer.rec.line });
+      }
+    } else if (isInteractive) {
+      if (measured) {
+        interactive++;
         tracked++;
         trackedEls.push({ tag: t.name, line: t.line });
-      } else untracked.push({ tag: t.name, line: t.line, href: val(a.href) });
+        if (t.name !== 'form') clicks.push({ range: rangeOf(t), rec: null });
+      } else if (ignores.covers('untracked-element', t.line)) {
+        // Left unmeasured on purpose: neither counted against the page nor reported.
+        ignored.push({ rule: 'untracked-element', tag: t.name, line: t.line });
+      } else {
+        interactive++;
+        const rec = { tag: t.name, line: t.line, href: val(a.href) };
+        untracked.push(rec);
+        if (t.name !== 'form') clicks.push({ range: rangeOf(t), rec });
+      }
     }
     for (const cls of classStrings(t)) {
       styling.token += (cls.match(TOKEN_CLASS) ?? []).length;
       for (const re of [TW_PALETTE, ARBITRARY]) {
         for (const m of cls.match(re) ?? []) {
+          if (ignores.covers('off-theme-value', t.line)) continue;
           styling.offTheme++;
           styling.findings.push({ kind: re === TW_PALETTE ? 'palette' : 'arbitrary', value: m, line: t.line });
         }
@@ -318,6 +373,7 @@ function analyzeFile(src, file) {
     }
     if (a.style && a.style !== true && a.style.expr) {
       for (const m of a.style.expr.match(HEX) ?? []) {
+        if (ignores.covers('off-theme-value', t.line)) continue;
         styling.offTheme++;
         styling.findings.push({ kind: 'colour', value: m, line: t.line });
       }
@@ -326,7 +382,7 @@ function analyzeFile(src, file) {
   for (const m of text.matchAll(EVENT_CALL)) {
     events.push({ event: m[1] ?? m[2] ?? m[3], kind: 'code', via: 'track()', props: {}, file: rel, line: lineOf(text, m.index) });
   }
-  return { file: rel, events, sections, interactive, tracked, untracked, trackedEls, styling, uiUses };
+  return { file: rel, events, sections, interactive, tracked, untracked, trackedEls, styling, uiUses, ignored, ignores };
 }
 
 function classStrings(tag) {
@@ -413,9 +469,10 @@ function layoutsFor(src, pageFile) {
 const SKIP = (f) => /[\\/](analytics|lib[\\/]analytics|lib[\\/]socle|components[\\/]socle)[\\/]/.test(f) || /\.(test|spec)\./.test(f);
 
 function aggregate(results) {
-  const agg = { events: [], sections: [], interactive: 0, tracked: 0, untracked: [], trackedEls: [], styling: { token: 0, offTheme: 0, findings: [] } };
+  const agg = { events: [], sections: [], interactive: 0, tracked: 0, untracked: [], trackedEls: [], ignored: [], styling: { token: 0, offTheme: 0, findings: [] } };
   for (const r of results) {
     agg.events.push(...r.events);
+    agg.ignored.push(...r.ignored.map((u) => ({ ...u, file: r.file })));
     agg.sections.push(...r.sections);
     agg.interactive += r.interactive;
     agg.tracked += r.tracked;
@@ -490,7 +547,7 @@ function codeFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage', 'out'].includes(name)) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) codeFiles(p, out);
+    if (statOrNull(p)?.isDirectory()) codeFiles(p, out);
     else if (/\.(tsx?|jsx?|mjs|cjs)$/.test(name) && !/\.(test|spec|d)\.|\.stories\./.test(name)) out.push(p);
   }
   return out;
@@ -628,6 +685,199 @@ function conversionsReport(root, rows) {
   return { steps, events };
 }
 
+// ---------------------------------------------------------------- check: findings file by file, for agents and CI
+// The audit reads a whole site and writes a report; check reads the files it is given and prints findings, each with a
+// stable rule id, so a hook can hand them to an agent right after an edit and a CI can annotate a pull request.
+const RULES = {
+  'untracked-element': 'A link, button or form that sends no event.',
+  'off-plan-event': 'An event sent in the code that the plan of the site config does not list.',
+  'off-theme-value': 'A colour or size written outside the theme. Opt-in: "check": { "on": ["off-theme-value"] }.',
+  'unused-ignore': 'A socle-ignore comment that waives nothing.',
+};
+const CODE_FILE = (f) => /\.(tsx|jsx|ts|js)$/.test(f) && !/\.(test|spec|stories)\.|\.d\.ts$/.test(f) && !SKIP(f);
+
+function untrackedMessage(u) {
+  const what = u.href ? `<${u.tag} href="${u.href}">` : `<${u.tag}>`;
+  const fix =
+    u.tag === 'form' ? 'wrap it in the overlay Form (components/socle/form) with name and location'
+    : ['a', 'Link', 'NavigationMenuLink'].includes(u.tag) ? 'add data-track="nav_link_clicked" with data-track-target and data-track-location, or use the overlay NavigationMenuLink with navTarget'
+    : u.tag === 'summary' ? 'use the overlay Accordion with location, or add data-track'
+    : 'use the overlay Button (components/socle/button) with cta and location, add data-track, or call the measure in its handler';
+  return `${what} sends no event: ${fix}.`;
+}
+
+function checkFile(cfg, file, { unusedIgnores }) {
+  const r = analyzeFile(cfg.src, file);
+  // off-theme-value is opt-in: on a site whose design system is the raw Tailwind palette, every class would be a finding.
+  const off = new Set([...(cfg.check?.off ?? []), ...(cfg.check?.on?.includes('off-theme-value') ? [] : ['off-theme-value'])]);
+  const plan = Array.isArray(cfg.plan) && cfg.plan.length ? new Set(cfg.plan) : null;
+  const out = new Map();
+  const add = (rule, line, message) => {
+    if (!off.has(rule)) out.set(`${rule}:${line}:${message}`, { rule, site: cfg.site, file, line, message });
+  };
+  for (const u of r.untracked) add('untracked-element', u.line, untrackedMessage(u));
+  for (const f of r.styling.findings) add('off-theme-value', f.line, `${f.value} is outside the theme: use a theme token, or add the value to @theme if it repeats.`);
+  if (plan) {
+    for (const e of r.events) {
+      if (e.event.startsWith('{') || e.event.startsWith('$') || plan.has(e.event) || r.ignores.covers('off-plan-event', e.line)) continue;
+      add('off-plan-event', e.line, `"${e.event}" is sent but not in the plan of socle/${cfg.site}.json: add it to "plan", or stop sending it.`);
+    }
+  }
+  if (unusedIgnores) {
+    for (const i of r.ignores.list) {
+      if (!RULES[i.rule]) add('unused-ignore', i.line, `socle-ignore names an unknown rule "${i.rule}" (${Object.keys(RULES).join(', ')}).`);
+      else if (!i.used && !off.has(i.rule)) add('unused-ignore', i.line, `socle-ignore ${i.rule} waives nothing any more: remove it.`);
+    }
+  }
+  return [...out.values()];
+}
+
+// Site configs of a project: --config <file>, --site <id>, else every socle/*.json in the directory.
+function configsIn(dir) {
+  const work = join(dir, 'socle');
+  const file = opt('config') ? resolve(opt('config')) : opt('site') ? join(work, opt('site') + '.json') : null;
+  if (file) return [loadConfig(file)];
+  if (!existsSync(work)) return [];
+  return readdirSync(work)
+    .filter((n) => n.endsWith('.json'))
+    .flatMap((n) => {
+      try {
+        const c = loadConfig(join(work, n));
+        return c.site ? [c] : [];
+      } catch {
+        return [];
+      }
+    });
+}
+const siteOf = (configs, file) => configs.filter((c) => file.startsWith(c.src + sep)).sort((a, b) => b.src.length - a.src.length)[0];
+
+function runCheck(configs, files, opts) {
+  const groups = new Map();
+  const skipped = [];
+  for (const f of files) {
+    const cfg = siteOf(configs, f);
+    // The component library itself (components/ui): its <button> is measured where it is used, not where it is defined.
+    const library = cfg && f.split(sep).join('/').includes('/' + cfg.design.ui.replace(/^\/|\/$/g, '') + '/');
+    if (!cfg || library || !CODE_FILE(f) || !existsSync(f)) skipped.push(f);
+    else groups.set(cfg, [...(groups.get(cfg) ?? []), f]);
+  }
+  const findings = [];
+  let checked = 0;
+  for (const [cfg, list] of groups) {
+    configure(cfg);
+    for (const f of list) {
+      findings.push(...checkFile(cfg, f, opts));
+      checked++;
+    }
+  }
+  findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  return { findings, skipped, checked };
+}
+
+// Path for display and annotations: relative to the directory, or absolute when the file is outside it.
+const posix = (base, f) => {
+  const r = relative(base, f);
+  return (r.startsWith('..') ? f : r).split(sep).join('/');
+};
+const ghData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const ghProp = (s) => ghData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
+function sarifLog(findings, base) {
+  return {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: {
+        driver: {
+          name: 'socle',
+          informationUri: 'https://github.com/sylvainvand/socle',
+          rules: Object.entries(RULES).map(([id, text]) => ({ id, shortDescription: { text } })),
+        },
+      },
+      invocations: [{ executionSuccessful: true }],
+      results: findings.map((f) => ({
+        ruleId: f.rule,
+        level: 'warning',
+        message: { text: f.message },
+        locations: [{ physicalLocation: { artifactLocation: { uri: relative(base, f.file).startsWith('..') ? pathToFileURL(f.file).href : posix(base, f.file) }, region: { startLine: f.line } } }],
+      })),
+    }],
+  };
+}
+
+// Claude Code hook (PostToolUse on Write|Edit|MultiEdit): checks the file the agent just wrote and hands the findings
+// back to it. Silent when the project has no socle config, when the file is outside a site, or when it is clean. The same
+// findings on the same file are given once: an agent that leaves them on purpose is not told again until they change.
+async function hook() {
+  let input = {};
+  try {
+    const chunks = [];
+    for await (const c of process.stdin) chunks.push(c);
+    input = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    process.exit(0);
+  }
+  const dir = resolve(input.cwd ?? process.cwd());
+  const target = input.tool_input?.file_path ?? input.tool_input?.path;
+  if (!target) process.exit(0);
+  const file = resolve(dir, target);
+  const configs = configsIn(dir);
+  if (!configs.length) process.exit(0);
+  const { findings, checked } = runCheck(configs, [file], { unusedIgnores: true });
+  if (!checked) process.exit(0);
+  const cacheFile = join(tmpdir(), `socle-hook-${createHash('sha1').update(dir).digest('hex').slice(0, 12)}.json`);
+  let seen = {};
+  try {
+    seen = JSON.parse(readFileSync(cacheFile, 'utf8'));
+  } catch {}
+  const sig = createHash('sha1').update(findings.map((f) => f.rule + ' ' + f.message).sort().join('\n')).digest('hex');
+  const repeat = findings.length > 0 && seen[file] === sig;
+  if (findings.length) seen[file] = sig;
+  else delete seen[file];
+  writeFileSync(cacheFile, JSON.stringify(seen));
+  if (!findings.length || repeat) process.exit(0);
+  const rules = [...new Set(findings.map((f) => f.rule))].join(', ');
+  process.stderr.write([
+    `Socle: ${posix(dir, file)} has ${findings.length} measurement finding${findings.length > 1 ? 's' : ''} (${rules}).`,
+    ...findings.map((f) => `  line ${f.line}  ${f.rule}  ${f.message}`),
+    'Fix them before calling the work done. When one is deliberate, say why on the line before it:',
+    '  {/* socle-ignore <rule>: <reason> */}  in JSX, or  // socle-ignore <rule>: <reason>',
+    'These findings are not repeated until they change.',
+  ].join('\n') + '\n');
+  process.exit(2);
+}
+
+// Writes the hook into the project's Claude Code settings. Personal by default (.claude/settings.local.json, with this
+// copy of socle); --shared writes .claude/settings.json with an npx command any teammate can run.
+function installHook() {
+  const shared = args.includes('--shared');
+  const self = fileURLToPath(import.meta.url);
+  const command = opt('command') ?? (shared || /[\\/]_npx[\\/]/.test(self) ? 'npx -y github:sylvainvand/socle hook' : `node ${JSON.stringify(self)} hook`);
+  const file = join(process.cwd(), '.claude', shared ? 'settings.json' : 'settings.local.json');
+  let settings = {};
+  if (existsSync(file)) {
+    try {
+      settings = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      console.error(`${file} is not valid JSON: fix it first, nothing was written.`);
+      process.exit(1);
+    }
+  }
+  const isSocle = (h) => typeof h.command === 'string' && h.command.includes('socle') && h.command.trim().endsWith(' hook');
+  settings.hooks ??= {};
+  const list = (settings.hooks.PostToolUse ?? []).map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => !isSocle(h)) })).filter((e) => e.hooks.length);
+  list.push({ matcher: 'Write|Edit|MultiEdit', hooks: [{ type: 'command', command, timeout: 30 }] });
+  settings.hooks.PostToolUse = list;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
+  const sites = configsIn(process.cwd()).map((c) => c.site);
+  console.log([
+    `Hook written in ${relative(process.cwd(), file)}: ${command}`,
+    sites.length ? `It checks the files of ${sites.join(', ')} after each edit.` : 'No socle/*.json here yet: run `socle init .` first, the hook stays silent until then.',
+    'Reload Claude Code (or open /hooks) for it to take effect.',
+  ].join('\n'));
+}
+
 // ---------------------------------------------------------------- site config
 // --config <file>, else socle/<site>.json in the current directory. A root passed as argument replaces the config's root.
 function siteConfig() {
@@ -737,6 +987,7 @@ if (cmd === 'init') {
         pages: pages.length,
         interactive: untracked.length + dedupe(pages.flatMap((p) => p.trackedEls).concat(layout.trackedEls), (u) => u.file + ':' + u.line).length,
         untracked: untracked.length,
+        ignored: dedupe(pages.flatMap((p) => p.ignored).concat(layout.ignored), (u) => u.file + ':' + u.line).length,
         offTheme: off.length,
         offPlan: offPlan.length,
         notInCode: notInCode.length,
@@ -774,7 +1025,47 @@ if (cmd === 'init') {
   const missing = [...new Set(events.filter((l) => l.status === 'missing').map((l) => l.event))];
   const warnings = events.reduce((n, l) => n + l.warnings.length, 0);
   console.log(`${site}: ${measured}/${steps.length} steps measured, ${missing.length} funnel events missing from the code${missing.length ? ` (${missing.join(', ')})` : ''}, ${warnings} warnings → ${out}`);
+} else if (cmd === 'check') {
+  // Exit codes: 0 clean, 2 findings, 1 nothing could be checked.
+  const VALUED = new Set(['--site', '--config']);
+  const files = [];
+  for (let i = 1; i < args.length; i++) {
+    if (VALUED.has(args[i])) i++;
+    else if (!args[i].startsWith('--')) files.push(resolve(args[i]));
+  }
+  let result;
+  try {
+    const configs = configsIn(process.cwd());
+    if (!configs.length) {
+      console.error('Usage: socle check [<file>…] [--site <id> | --config <file>] [--json | --github | --sarif] [--report-unused-ignores]\nNo socle/*.json here: run `socle init <root>` first.');
+      process.exit(1);
+    }
+    const targets = files.length ? files : configs.flatMap((c) => (existsSync(c.src) ? walk(c.src) : []));
+    result = runCheck(configs, targets, { unusedIgnores: args.includes('--report-unused-ignores') });
+  } catch (e) {
+    console.error(`socle check: ${e.message}`);
+    process.exit(1);
+  }
+  const { findings, skipped, checked } = result;
+  const base = process.cwd();
+  if (files.length) for (const f of skipped) console.error(`skipped ${posix(base, f)}: not a code file of a site in socle/*.json`);
+  if (!checked) {
+    console.error('Nothing checked.');
+    process.exit(1);
+  }
+  if (args.includes('--sarif')) console.log(JSON.stringify(sarifLog(findings, base), null, 1));
+  else if (args.includes('--json')) console.log(JSON.stringify({ checked, findings: findings.map((f) => ({ ...f, file: posix(base, f.file) })) }, null, 1));
+  else if (args.includes('--github')) for (const f of findings) console.log(`::warning file=${ghProp(posix(base, f.file))},line=${f.line},title=${ghProp('socle/' + f.rule)}::${ghData(f.message)}`);
+  else {
+    for (const f of findings) console.log(`${posix(base, f.file)}:${f.line}  ${f.rule}  ${f.message}`);
+    const by = Object.entries(findings.reduce((acc, f) => ((acc[f.rule] = (acc[f.rule] ?? 0) + 1), acc), {})).map(([r, n]) => `${n} ${r}`);
+    console.log(`${checked} file${checked > 1 ? 's' : ''} checked, ${findings.length ? `${findings.length} findings (${by.join(', ')})` : 'no findings'}.`);
+  }
+  process.exit(findings.length ? 2 : 0);
+} else if (cmd === 'hook') {
+  if (args[1] === 'install') installHook();
+  else await hook();
 } else {
-  console.log('Commands: init <root> · scan [<root>] --site <id> · audit [<root>] --site <id> · conversions [<root>] --site <id>');
+  console.log('Commands: init <root> · scan [<root>] --site <id> · audit [<root>] --site <id> · conversions [<root>] --site <id> · check [<file>…] · hook install [--shared]');
   process.exit(cmd ? 2 : 0);
 }

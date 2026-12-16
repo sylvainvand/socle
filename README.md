@@ -171,6 +171,61 @@ node bin/socle.mjs init examples/next-shadcn --site example
 node bin/socle.mjs audit --site example
 ```
 
+## Check while you build
+
+`audit` reads a whole site and writes a report. `check` reads files and prints findings, each with a rule, a file and a line, so an agent or a CI can act on them:
+
+```bash
+node bin/socle.mjs check                          # every code file of the sites in socle/*.json
+node bin/socle.mjs check src/app/pricing/page.tsx # only these files
+```
+
+| Rule | Finding |
+|---|---|
+| `untracked-element` | A link, button or form that sends no event. The component library itself (`components/ui`) is not checked: a button is measured where it is used. |
+| `off-plan-event` | An event sent in the code that the config's `plan` does not list. Only when the config has a plan. |
+| `off-theme-value` | A colour or size written outside the theme. Off unless the config says `"check": { "on": ["off-theme-value"] }`: on a site built on the raw Tailwind palette, nearly every class would be a finding. `audit` always reports them. |
+| `unused-ignore` | A `socle-ignore` comment that waives nothing. Only with `--report-unused-ignores`. |
+
+Exit code `0` means clean, `2` findings, `1` nothing could be checked. Turn a rule off for a site with `"check": { "off": ["off-plan-event"] }` in its config.
+
+When an element is left unmeasured on purpose, say so where it is, with the reason:
+
+```tsx
+{/* socle-ignore untracked-element: anchor to the plans on the same page */}
+<a href="#plans">See the plans</a>
+```
+
+The comment covers its own line and the next one; `socle-ignore-file <rule>` covers the file. `audit` honours the same comments.
+
+### In your agent
+
+```bash
+node bin/socle.mjs hook install            # .claude/settings.local.json, with this copy of socle
+node bin/socle.mjs hook install --shared   # .claude/settings.json, with an npx command for the whole team
+```
+
+Run it at the root of the site's repo, where `socle init .` wrote `socle/<site>.json`. Every file Claude Code writes or edits is then checked, and the findings go straight back to the agent before it calls the work done. The hook stays silent when the project has no Socle config, when the file is outside a site, or when it is clean. The same findings on the same file are given once: an agent that leaves them on purpose is not told again until they change. Reload Claude Code after installing.
+
+### In CI
+
+```bash
+node bin/socle.mjs check --github           # GitHub Actions annotations on the pull request
+node bin/socle.mjs check --sarif > socle.sarif
+```
+
+With code scanning, upload the SARIF log so alerts stay on the pull request and only new ones show:
+
+```yaml
+- run: npx -y github:sylvainvand/socle check --sarif > socle.sarif || test $? -eq 2
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: socle.sarif
+    category: socle
+```
+
+Run it from the repository root, with `socle/<site>.json` committed.
+
 ### Limits
 
 - React and Next.js only: Vue, Svelte and Astro are not read.

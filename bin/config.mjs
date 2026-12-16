@@ -1,6 +1,6 @@
 // Site config: what socle needs to read any repo. `socle init` guesses it from the code; a person or an agent then checks it.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 // ---------------------------------------------------------------- defaults
 // Calls that send an event, across the usual tools. The site's own wrappers are added by init (`tracking.calls`).
@@ -42,12 +42,22 @@ function files(dir, test, out = [], depth = 0) {
   for (const name of readdirSync(dir)) {
     if (name.startsWith('.') || SKIP_DIRS.has(name)) continue;
     const p = join(dir, name);
-    const st = statSync(p);
+    const st = statOrNull(p);
+    if (!st) continue;
     if (st.isDirectory()) files(p, test, out, depth + 1);
     else if (test(name, p)) out.push(p);
   }
   return out;
 }
+
+// A dangling symlink (a LICENSE linked into a folder that is not there) is skipped, not fatal.
+export const statOrNull = (p) => {
+  try {
+    return statSync(p);
+  } catch {
+    return null;
+  }
+};
 
 const readJSON = (p) => {
   try {
@@ -117,7 +127,7 @@ function appCandidates(root) {
     const deps = { ...pkg.dependencies, ...pkg.devDependencies };
     const dir = dirname(p);
     const ui = deps.next ? 'next' : deps.react && (deps['react-dom'] || deps.vite || deps['react-scripts'] || deps['@remix-run/react'] || deps['react-router-dom'] || deps['react-router']) ? 'react' : deps.vue ? 'vue' : deps.svelte ? 'svelte' : deps.astro ? 'astro' : null;
-    if (ui) out.push({ dir, name: pkg.name ?? relative(root, dir), ui, deps });
+    if (ui) out.push({ dir, name: pkg.name ?? (relative(root, dir) || basename(root)), ui, deps });
   }
   return out;
 }
