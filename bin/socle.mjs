@@ -11,12 +11,12 @@
 // Everything is written under ./socle in the current directory. --config <file> replaces --site. A root passed as argument
 // replaces the config's root (handy to read a copy of the repo at a given commit). Read-only: nothing is written in the site.
 // Shapes read: Next App Router, Next Pages Router, React SPA.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DEFAULT_ATTRIBUTES, DEFAULT_CALLS, STEPS, aliasesFor, detect, globFiles, loadConfig, withDefaults } from './config.mjs';
+import { DEFAULT_ATTRIBUTES, DEFAULT_CALLS, STEPS, aliasesFor, detect, globFiles, loadConfig, statOrNull, withDefaults } from './config.mjs';
 
 const WORK = resolve(process.cwd(), 'socle');
 const args = process.argv.slice(2);
@@ -31,7 +31,8 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const p = join(dir, name);
-    const st = statSync(p);
+    const st = statOrNull(p);
+    if (!st) continue;
     if (st.isDirectory()) walk(p, out);
     else if (/\.(tsx|ts|jsx|js)$/.test(name) && !/\.(test|spec|stories)\./.test(name) && !name.endsWith('.d.ts')) out.push(p);
   }
@@ -68,7 +69,7 @@ function resolveImport(src, from, spec) {
   else return null;
   for (const ext of ['', '.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts']) {
     const p = base + ext;
-    if (existsSync(p) && statSync(p).isFile()) return p;
+    if (statOrNull(p)?.isFile()) return p;
   }
   return null;
 }
@@ -220,7 +221,7 @@ function cssFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) cssFiles(p, out);
+    if (statOrNull(p)?.isDirectory()) cssFiles(p, out);
     else if (name.endsWith('.css')) out.push(p);
   }
   return out;
@@ -273,10 +274,15 @@ function ignoresOf(text) {
   };
 }
 
+// Comments blanked out (same length, same lines), so a `<button>` in a comment is not read as an element.
+const blankComments = (text) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/^([ \t]*)\/\/.*$/gm, (c, indent) => indent + ' '.repeat(c.length - indent.length));
+
 function analyzeFile(src, file) {
   const text = read(file);
   const rel = relative(src, file);
-  const tags = jsxTags(text);
+  // A .ts file cannot hold JSX: a `<button>` there is HTML in a string (an email template), not an element of the page.
+  const tags = /\.(tsx|jsx|js)$/.test(file) ? jsxTags(blankComments(text)) : [];
   const ignores = ignoresOf(text);
   const ignored = [];
   // Local name → original name, for a renamed import (import { Button as UiButton }).
@@ -303,6 +309,10 @@ function analyzeFile(src, file) {
   const dialogRanges = tags.filter((t) => isOverlay(t, 'Dialog') && t.attrs.dialog).map(rangeOf);
   const triggerRanges = tags.filter((t) => isOverlay(t, 'DialogTrigger') && inside(dialogRanges, t)).map(rangeOf);
 
+  // A clickable element inside another one (<a><Button>…</Button></a>) is one click: only the outer one is counted, and
+  // it is measured when either of them is.
+  const clicks = [];
+
   for (const t of tags) {
     const a = t.attrs;
     // Declarative attribute: data-track by default, or the site tool's own (data-umami-event…), keys as `<attribute>-<key>`.
@@ -326,18 +336,29 @@ function analyzeFile(src, file) {
     if (uiNames.has(t.name)) uiUses[original] = (uiUses[original] ?? 0) + 1;
     const libraryEl = LIBRARY_INTERACTIVE.has(original) && (uiNames.has(t.name) || overlayNames.has(t.name));
     const isInteractive = (INTERACTIVE.has(t.name) || libraryEl) && !((t.name === 'button' || original === 'Button') && val(a.type) === 'submit');
-    if (isInteractive) {
-      const overlayMeasured = overlayNames.has(t.name) && (a.cta || a.navTarget);
-      if (dt || overlayMeasured || (t.name === 'form' && inside(formRanges, t)) || inside(triggerRanges, t) || (a['...'] && /track/i.test(a['...'])) || handlerTracks(text, a)) {
+    const measured = isInteractive && Boolean(dt || (overlayNames.has(t.name) && (a.cta || a.navTarget)) || (t.name === 'form' && inside(formRanges, t)) || inside(triggerRanges, t) || (a['...'] && /track/i.test(a['...'])) || handlerTracks(text, a));
+    const outer = isInteractive && t.name !== 'form' ? clicks.find((c) => t.index > c.range[0] && t.index < c.range[1]) : null;
+    if (outer) {
+      const i = untracked.indexOf(outer.rec);
+      if (measured && i >= 0) {
+        untracked.splice(i, 1);
+        tracked++;
+        trackedEls.push({ tag: outer.rec.tag, line: outer.rec.line });
+      }
+    } else if (isInteractive) {
+      if (measured) {
         interactive++;
         tracked++;
         trackedEls.push({ tag: t.name, line: t.line });
+        if (t.name !== 'form') clicks.push({ range: rangeOf(t), rec: null });
       } else if (ignores.covers('untracked-element', t.line)) {
         // Left unmeasured on purpose: neither counted against the page nor reported.
         ignored.push({ rule: 'untracked-element', tag: t.name, line: t.line });
       } else {
         interactive++;
-        untracked.push({ tag: t.name, line: t.line, href: val(a.href) });
+        const rec = { tag: t.name, line: t.line, href: val(a.href) };
+        untracked.push(rec);
+        if (t.name !== 'form') clicks.push({ range: rangeOf(t), rec });
       }
     }
     for (const cls of classStrings(t)) {
@@ -526,7 +547,7 @@ function codeFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage', 'out'].includes(name)) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) codeFiles(p, out);
+    if (statOrNull(p)?.isDirectory()) codeFiles(p, out);
     else if (/\.(tsx?|jsx?|mjs|cjs)$/.test(name) && !/\.(test|spec|d)\.|\.stories\./.test(name)) out.push(p);
   }
   return out;
@@ -670,7 +691,7 @@ function conversionsReport(root, rows) {
 const RULES = {
   'untracked-element': 'A link, button or form that sends no event.',
   'off-plan-event': 'An event sent in the code that the plan of the site config does not list.',
-  'off-theme-value': 'A colour or size written outside the theme.',
+  'off-theme-value': 'A colour or size written outside the theme. Opt-in: "check": { "on": ["off-theme-value"] }.',
   'unused-ignore': 'A socle-ignore comment that waives nothing.',
 };
 const CODE_FILE = (f) => /\.(tsx|jsx|ts|js)$/.test(f) && !/\.(test|spec|stories)\.|\.d\.ts$/.test(f) && !SKIP(f);
@@ -687,7 +708,8 @@ function untrackedMessage(u) {
 
 function checkFile(cfg, file, { unusedIgnores }) {
   const r = analyzeFile(cfg.src, file);
-  const off = new Set(cfg.check?.off ?? []);
+  // off-theme-value is opt-in: on a site whose design system is the raw Tailwind palette, every class would be a finding.
+  const off = new Set([...(cfg.check?.off ?? []), ...(cfg.check?.on?.includes('off-theme-value') ? [] : ['off-theme-value'])]);
   const plan = Array.isArray(cfg.plan) && cfg.plan.length ? new Set(cfg.plan) : null;
   const out = new Map();
   const add = (rule, line, message) => {

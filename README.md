@@ -184,10 +184,10 @@ node bin/socle.mjs check src/app/pricing/page.tsx # only these files
 |---|---|
 | `untracked-element` | A link, button or form that sends no event. The component library itself (`components/ui`) is not checked: a button is measured where it is used. |
 | `off-plan-event` | An event sent in the code that the config's `plan` does not list. Only when the config has a plan. |
-| `off-theme-value` | A colour or size written outside the theme. |
+| `off-theme-value` | A colour or size written outside the theme. Off unless the config says `"check": { "on": ["off-theme-value"] }`: on a site built on the raw Tailwind palette, nearly every class would be a finding. `audit` always reports them. |
 | `unused-ignore` | A `socle-ignore` comment that waives nothing. Only with `--report-unused-ignores`. |
 
-Exit code `0` means clean, `2` findings, `1` nothing could be checked. Turn a rule off for a site with `"check": { "off": ["off-theme-value"] }` in its config.
+Exit code `0` means clean, `2` findings, `1` nothing could be checked. Turn a rule off for a site with `"check": { "off": ["off-plan-event"] }` in its config.
 
 When an element is left unmeasured on purpose, say so where it is, with the reason:
 
